@@ -1,16 +1,28 @@
-from PIL import Image, ImageFont, ImageDraw
-from collections import namedtuple
-from io import BytesIO
-import base64
 import os
+import base64
+from io import BytesIO
+from collections import namedtuple
+import PIL
+from PIL import Image, ImageFont, ImageDraw
+
+# 判断 Pillow 版本是否小于 10.0.0
+PILLOW_HAS_GETSIZE = int(PIL.__version__.split(".")[0]) < 10
+
+def get_text_size(font, text: str):
+    """兼容不同 Pillow 版本的文本尺寸计算函数"""
+    if PILLOW_HAS_GETSIZE:
+        return font.getsize(text)
+    else:
+        bbox = font.getbbox(text)
+        return (bbox[2] - bbox[0], bbox[3] - bbox[1])
 
 FONT = ImageFont.truetype(os.path.join(os.path.dirname(__file__), "pcrcnfont.ttf"), 16)
 
 def outp_b64(outp_img):
-        buf = BytesIO()
-        outp_img.save(buf, format='PNG')
-        base64_str = f'base64://{base64.b64encode(buf.getvalue()).decode()}'
-        return f'[CQ:image,file={base64_str}]'
+    buf = BytesIO()
+    outp_img.save(buf, format='PNG')
+    base64_str = f'base64://{base64.b64encode(buf.getvalue()).decode()}'
+    return f'[CQ:image,file={base64_str}]'
 
 def position_tuple(*args):
     Position = namedtuple('Position', ['top', 'right', 'bottom', 'left'])
@@ -58,8 +70,9 @@ def draw_table(table, header=[], font=FONT, cell_pad=(20, 10), margin=(10, 10), 
     col_max_wid = [0] * len(max(table, key=len))
     for i in range(len(table)):
         for j in range(len(table[i])):
-            col_max_wid[j] = max(font.getsize(table[i][j])[0], col_max_wid[j])
-            row_max_hei[i] = max(font.getsize(table[i][j])[1], row_max_hei[i])
+            text_size = get_text_size(font, table[i][j])
+            col_max_wid[j] = max(text_size[0], col_max_wid[j])
+            row_max_hei[i] = max(text_size[1], row_max_hei[i])
     tab_width = sum(col_max_wid) + len(col_max_wid) * 2 * cell_pad[0]
     tab_heigh = sum(row_max_hei) + len(row_max_hei) * 2 * cell_pad[1]
 
@@ -95,10 +108,11 @@ def draw_table(table, header=[], font=FONT, cell_pad=(20, 10), margin=(10, 10), 
                 elif table[i][j].startswith('-'):
                     color = _color['green']
             _left = left
+            text_w = get_text_size(font, table[i][j])[0]
             if (align and align[j] == 'c') or (header and i == 0):
-                _left += (col_max_wid[j] - font.getsize(table[i][j])[0]) // 2
+                _left += (col_max_wid[j] - text_w) // 2
             elif align and align[j] == 'r':
-                _left += col_max_wid[j] - font.getsize(table[i][j])[0]
+                _left += col_max_wid[j] - text_w
             draw.text((_left, top), table[i][j], font=font, fill=color)
             left += col_max_wid[j] + cell_pad[0] * 2
         top += row_max_hei[i] + cell_pad[1] * 2
